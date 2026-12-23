@@ -1,3 +1,34 @@
+#if targetEnvironment(macCatalyst)
+import SwiftUI
+
+/// Catalyst 上没有 Translation 框架，翻译能力关闭，仅保留同名 API 让界面照常编译。
+struct TranslateButton: View {
+    let text: String
+    @Binding var translation: String?
+
+    static var available: Bool { false }
+    static func isForeign(_ text: String) -> Bool { false }
+    static func offered(for text: String, translation: String?) -> Bool { translation != nil }
+
+    var body: some View {
+        if translation != nil {
+            Button { withAnimation(.easeOut(duration: 0.2)) { translation = nil } } label: {
+                Label("显示原文", systemImage: "character.bubble")
+            }
+        }
+    }
+}
+
+struct TranslationSettingsSections: View {
+    var body: some View {
+        Section {
+            EmptyView()
+        } header: { Text("翻译") } footer: {
+            Text("Mac 版不支持系统翻译。")
+        }
+    }
+}
+#else
 import Foundation
 import NaturalLanguage
 import SwiftUI
@@ -270,3 +301,4 @@ private struct TranslationResourcePreparation: View {
         status = current
     }
 }
+#endif

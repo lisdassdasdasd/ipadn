@@ -1,3 +1,4 @@
+#if !targetEnvironment(macCatalyst)
 import ActivityKit
 import Foundation
 
@@ -16,3 +17,4 @@ struct PairingActivityAttributes: ActivityAttributes {
     /// The name Settings shows for iPadn.
     var hostName: String
 }
+#endif

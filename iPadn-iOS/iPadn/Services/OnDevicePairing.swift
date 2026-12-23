@@ -30,6 +30,15 @@ final class OnDevicePairing: ObservableObject {
     func cancel() {}
     func notifyHandoffIfWaiting() {}
 }
+/// Catalyst 不需要 iOS 的后台保活（没有 Live Activity、没有本机配对），给同名空实现。
+@MainActor
+final class BackgroundKeepAlive {
+    private let name: String
+    init(name: String) { self.name = name }
+    func start() {}
+    func pauseForHandoff(resumeAfter seconds: TimeInterval = 22) {}
+    func stop() {}
+}
 #else
 import ActivityKit
 import AVFoundation
