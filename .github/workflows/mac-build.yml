@@ -20,82 +20,58 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Go for the Mac PKG bridge
-        uses: actions/setup-go@v6
-        with:
-          go-version: '1.26.5'
-          cache: false
-
-      - name: Set up Rust for the native installation library
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          rustup target add aarch64-apple-ios
-
-      - name: Select Xcode
+      - name: Toolchain
         run: |
           xcodebuild -version
+          xcodebuild -showsdks | head -20
           mkdir -p build
 
-      - name: Assemble runtime and native libraries
+      - name: Assemble runtime
         run: |
           set -o pipefail
-          python3 scripts/assemble_runtime.py
-          bash scripts/build_mac_pkg_bridge.sh 2>&1 | tail -20 || echo '::warning::Mac PKG bridge build failed'
-          bash scripts/build_native_install.sh 2>&1 | tail -20 || echo '::warning::native install library build failed'
-          if [ -f build/macpkg/link-flags.txt ]; then cp build/macpkg/link-flags.txt build/macpkg-flags.txt; else : > build/macpkg-flags.txt; fi
-          if [ -f build/native/link-flags.txt ]; then cp build/native/link-flags.txt build/native-flags.txt; else : > build/native-flags.txt; fi
-          echo '--- flags ---'; cat build/macpkg-flags.txt build/native-flags.txt
+          python3 scripts/assemble_runtime.py || echo '::warning::assemble_runtime failed'
 
-      - name: Build Mac app (Designed for iPad)
+      - name: Build Mac Catalyst app
         run: |
           set -o pipefail
-          MACPKG_FLAGS="$(cat build/macpkg-flags.txt || true)"
-          NATIVE_FLAGS="$(cat build/native-flags.txt || true)"
           xcodebuild -resolvePackageDependencies -project iPadn.xcodeproj -scheme iPadn
-          xcodebuild -project iPadn.xcodeproj -scheme iPadn -showdestinations | tee build/destinations.log
           xcodebuild -project iPadn.xcodeproj -scheme iPadn -configuration Release \
-            -destination 'platform=macOS,arch=arm64,variant=Designed for [iPad,iPhone]' \
-            -derivedDataPath build/MacDerivedData \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath build/CatDerivedData \
+            SUPPORTS_MACCATALYST=YES SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            IPADN_MACPKG_LDFLAGS="$MACPKG_FLAGS" IPADN_NATIVE_LDFLAGS="$NATIVE_FLAGS" \
-            build 2>&1 | tee build/mac-build.log
+            IPADN_MACPKG_LDFLAGS="" IPADN_NATIVE_LDFLAGS="" \
+            build 2>&1 | tee build/catalyst-build.log | tail -40
 
       - name: Package app
+        if: success()
         run: |
           set -euo pipefail
-          APP=$(find build/MacDerivedData/Build/Products -maxdepth 3 -name 'iPadn.app' -type d | head -1)
+          APP=$(find build/CatDerivedData/Build/Products -maxdepth 3 -name 'iPadn.app' -type d | head -1)
           echo "APP=$APP"
           test -n "$APP"
-          mkdir -p build/mac
-          rm -rf build/mac/iPadn.app
+          rm -rf build/mac && mkdir -p build/mac
           cp -R "$APP" build/mac/iPadn.app
-          PLIST="build/mac/iPadn.app/Contents/Info.plist"
-          [ -f "$PLIST" ] || PLIST="build/mac/iPadn.app/Info.plist"
+          PLIST=build/mac/iPadn.app/Contents/Info.plist
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST"
           /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST" || true
-          codesign --force --deep --sign - build/mac/iPadn.app || echo '::warning::ad-hoc signing failed'
-          codesign -dv build/mac/iPadn.app 2>&1 | head -10 || true
-          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
-          BIN=$(find build/mac/iPadn.app -maxdepth 3 -name "$EXEC" -type f | head -1)
-          file "$BIN" || true
+          BIN=build/mac/iPadn.app/Contents/MacOS/iPadn
           lipo -archs "$BIN" || true
-          ditto -c -k --sequesterRsrc --keepParent build/mac/iPadn.app build/iPadn-mac.zip
-          ls -lh build/iPadn-mac.zip
+          codesign --force --deep --sign - build/mac/iPadn.app || echo '::warning::ad-hoc signing failed'
+          ditto -c -k --sequesterRsrc --keepParent build/mac/iPadn.app build/iPadn-mac-catalyst.zip
+          ls -lh build/iPadn-mac-catalyst.zip
 
-      - name: Upload Mac build
+      - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: iPadn-mac
+          name: iPadn-mac-catalyst
           path: |
-            iPadn-iOS/build/iPadn-mac.zip
-            iPadn-iOS/build/mac-build.log
-            iPadn-iOS/build/destinations.log
+            iPadn-iOS/build/iPadn-mac-catalyst.zip
+            iPadn-iOS/build/catalyst-build.log
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Show errors
+      - name: Error summary
         if: failure()
-        run: grep -E "error:" build/mac-build.log | head -40 || true
+        run: grep -E "error:" build/catalyst-build.log | sed 's/^.*iPadn-iOS\///' | sort -u | head -60 || true
