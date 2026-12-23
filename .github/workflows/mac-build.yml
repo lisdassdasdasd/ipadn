@@ -51,9 +51,6 @@ jobs:
           mkdir -p build
 
       - name: Assemble runtime and native libraries
-        env:
-          IPADN_REQUIRE_MACPKG: '0'
-          IPADN_REQUIRE_NATIVE: '0'
         run: |
           set -o pipefail
           python3 scripts/assemble_runtime.py
@@ -69,8 +66,9 @@ jobs:
           MACPKG_FLAGS="$(cat build/macpkg-flags.txt || true)"
           NATIVE_FLAGS="$(cat build/native-flags.txt || true)"
           xcodebuild -resolvePackageDependencies -project iPadn.xcodeproj -scheme iPadn
+          xcodebuild -project iPadn.xcodeproj -scheme iPadn -showdestinations | tee build/destinations.log
           xcodebuild -project iPadn.xcodeproj -scheme iPadn -configuration Release \
-            -destination 'generic/platform=macOS,variant=Designed for iPad' \
+            -destination 'platform=macOS,arch=arm64,variant=Designed for [iPad,iPhone]' \
             -derivedDataPath build/MacDerivedData \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             IPADN_MACPKG_LDFLAGS="$MACPKG_FLAGS" IPADN_NATIVE_LDFLAGS="$NATIVE_FLAGS" \
@@ -79,24 +77,25 @@ jobs:
       - name: Package app
         run: |
           set -euo pipefail
-          PRODUCTS=build/MacDerivedData/Build/Products/Release-maccatalyst
-          if [ ! -d "$PRODUCTS" ]; then
-            PRODUCTS=$(dirname "$(find build/MacDerivedData/Build/Products -maxdepth 2 -name 'iPadn.app' | head -1)")
-          fi
-          echo "PRODUCTS=$PRODUCTS"
-          APP=$(find "$PRODUCTS" -maxdepth 1 -name 'iPadn.app' | head -1)
+          APP=$(find build/MacDerivedData/Build/Products -maxdepth 3 -name 'iPadn.app' -type d | head -1)
           echo "APP=$APP"
           test -n "$APP"
           mkdir -p build/mac
-          rm -rf "build/mac/iPadn.app"
+          rm -rf build/mac/iPadn.app
           cp -R "$APP" build/mac/iPadn.app
-          codesign --force --deep --sign - "build/mac/iPadn.app" || echo '::warning::ad-hoc signing failed'
-          codesign -dv "build/mac/iPadn.app" 2>&1 | head -10 || true
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "build/mac/iPadn.app/Contents/Info.plist" 2>/dev/null \
-            || /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "build/mac/iPadn.app/Info.plist"
-          ditto -c -k --sequesterRsrc --keepParent build/mac/iPadn.app build/iPadn-mac-arm64.zip
-          ls -lh build/iPadn-mac-arm64.zip
-          file "build/mac/iPadn.app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "build/mac/iPadn.app/Contents/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "build/mac/iPadn.app/Info.plist")" || true
+          PLIST="build/mac/iPadn.app/Contents/Info.plist"
+          [ -f "$PLIST" ] || PLIST="build/mac/iPadn.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST" || true
+          codesign --force --deep --sign - build/mac/iPadn.app || echo '::warning::ad-hoc signing failed'
+          codesign -dv build/mac/iPadn.app 2>&1 | head -10 || true
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          BIN=$(find build/mac/iPadn.app -maxdepth 3 -name "$EXEC" -type f | head -1)
+          file "$BIN" || true
+          lipo -archs "$BIN" || true
+          ditto -c -k --sequesterRsrc --keepParent build/mac/iPadn.app build/iPadn-mac.zip
+          ls -lh build/iPadn-mac.zip
 
       - name: Upload Mac build
         if: always()
@@ -104,8 +103,9 @@ jobs:
         with:
           name: iPadn-mac
           path: |
-            iPadn-iOS/build/iPadn-mac-arm64.zip
+            iPadn-iOS/build/iPadn-mac.zip
             iPadn-iOS/build/mac-build.log
+            iPadn-iOS/build/destinations.log
           if-no-files-found: warn
           retention-days: 14
 
