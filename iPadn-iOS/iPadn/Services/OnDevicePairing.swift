@@ -1,3 +1,36 @@
+#if targetEnvironment(macCatalyst)
+import Foundation
+import Combine
+
+/// Mac Catalyst 上既没有 ActivityKit，也没有 iPhone 本机配对能力，
+/// 这里提供与 iOS 版同名的空实现，界面照常构建，只是「本机配对」不可用。
+@MainActor
+final class OnDevicePairing: ObservableObject {
+    enum Phase: Equatable {
+        case idle
+        case waiting
+        case connected
+        case code(String)
+        case finished
+        case failed(String)
+    }
+
+    @Published private(set) var phase: Phase = .idle
+
+    static var isSupported: Bool { false }
+    nonisolated static let hostName = "iPadn"
+    static let serviceType = "_remotepairing-pairable-host._tcp."
+    nonisolated static let activityLifetime: TimeInterval = 310
+
+    nonisolated static func shouldAlertLiveActivity(forStep step: Int) -> Bool { false }
+    static func activityStaleDate(forStep step: Int, now: Date = Date()) -> Date? { nil }
+    static func shouldSendFallbackNotification(hasActiveLiveActivity: Bool) -> Bool { true }
+
+    func start() {}
+    func cancel() {}
+    func notifyHandoffIfWaiting() {}
+}
+#else
 import ActivityKit
 import AVFoundation
 import Foundation
@@ -585,3 +618,5 @@ final class BackgroundKeepAlive {
         return data
     }()
 }
+
+#endif

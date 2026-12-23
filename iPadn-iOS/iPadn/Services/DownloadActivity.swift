@@ -1,3 +1,19 @@
+#if targetEnvironment(macCatalyst)
+import Foundation
+
+/// Mac Catalyst 不支持实时活动（ActivityKit），这里提供同接口的空实现，
+/// 让下载、安装等主体功能在 Mac 上照常工作。
+@MainActor
+final class DownloadActivity {
+    static let shared = DownloadActivity()
+
+    var hasActiveActivity: Bool { false }
+
+    func attach(_ manager: DownloadManager, enabled: Bool) {}
+
+    func sync() {}
+}
+#else
 import ActivityKit
 import Combine
 import Foundation
@@ -598,3 +614,5 @@ private final class BackgroundTime {
         UIApplication.shared.endBackgroundTask(id); id = .invalid
     }
 }
+
+#endif

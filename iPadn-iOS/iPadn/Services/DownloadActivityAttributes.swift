@@ -1,3 +1,4 @@
+#if !targetEnvironment(macCatalyst)
 import ActivityKit
 import Foundation
 
@@ -53,3 +54,5 @@ struct DownloadActivityAttributes: ActivityAttributes {
         }
     }
 }
+
+#endif
