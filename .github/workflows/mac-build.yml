@@ -8,13 +8,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: mac-build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 90
     defaults:
       run:
@@ -38,15 +34,6 @@ jobs:
 
       - name: Select Xcode
         run: |
-          if [ -d /Applications/Xcode_27.2.app ]; then
-            sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
-          elif [ -d /Applications/Xcode_27.1.app ]; then
-            sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
-          elif [ -d /Applications/Xcode_26.3.app ]; then
-            sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
-          elif [ -d /Applications/Xcode_26.0.1.app ]; then
-            sudo xcode-select -s /Applications/Xcode_26.0.1.app/Contents/Developer
-          fi
           xcodebuild -version
           mkdir -p build
 
