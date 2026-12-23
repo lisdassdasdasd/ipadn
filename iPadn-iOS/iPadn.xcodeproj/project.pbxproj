@@ -2398,7 +2398,6 @@
 			buildRules = (
 			);
 			dependencies = (
-				5F2AABE8DFB1638A4A4E9731,
 			);
 			name = iPadn;
 			packageProductDependencies = (
@@ -2768,7 +2767,6 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				29C296BFB12C7EC437BC3604,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
